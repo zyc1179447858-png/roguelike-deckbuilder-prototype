@@ -74,7 +74,7 @@
 
   function describeIntent(c, enemy) {
     const move = Game.ENEMIES[enemy.id].moves[enemy.move];
-    const intent = { name: move.name, kinds: [], damage: 0, hits: 0, block: 0 };
+    const intent = { name: move.name, kinds: [], damage: 0, hits: 0, block: 0, details: [] };
     const add = (kind) => intent.kinds.includes(kind) || intent.kinds.push(kind);
     for (const e of move.effects) {
       if (e.op === 'damage') {
@@ -84,8 +84,13 @@
       } else if (e.op === 'block') {
         add('block');
         intent.block = e.amount;
-      } else if (e.op === 'apply') add(e.to === 'self' ? 'buff' : 'debuff');
-      else add('buff');
+      } else if (e.op === 'apply') {
+        add(e.to === 'self' ? 'buff' : 'debuff');
+        intent.details.push(`${Game.STATUSES[e.status].name} ${e.amount}`);
+      } else {
+        add('buff');
+        intent.details.push(e.op === 'cleanse' ? 'Sheds debuffs' : `Heals allies ${e.amount}`);
+      }
     }
     if (intent.kinds.length === 0) intent.kinds.push('charge');
     return intent;
@@ -184,7 +189,7 @@
     log(c, `You play ${def.name}.`);
     for (const effect of def.effects) {
       cardEffects[effect.op](c, effect, target);
-      if (updateOutcome(c)) break;
+      if (updateOutcome(c) === 'lost') break;
     }
     if (def.type === 'power') c.powers.push(card);
     else if (def.fade) c.fadedPile.push(card);

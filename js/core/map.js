@@ -53,11 +53,15 @@
         node.type = options.find(([, w]) => (roll -= w) < 0)[0];
       }
     }
-    // Every floor offers at least one of each special node.
+    // Every floor offers at least one of each special node. Battles are converted first; failing
+    // that, a spare room of a type that appears more than once.
     for (const type of ['elite', 'shop', 'event']) {
       if (list.some((n) => n.type === type)) continue;
       const minRow = type === 'elite' ? 3 : 1;
-      rng.pick(list.filter((n) => n.type === 'battle' && n.row >= minRow)).type = type;
+      const inRange = list.filter((n) => n.row >= minRow && n.row < ROWS - 1);
+      const battles = inRange.filter((n) => n.type === 'battle');
+      const spares = inRange.filter((n) => list.filter((o) => o.type === n.type).length > 1);
+      rng.pick(battles.length ? battles : spares).type = type;
     }
   }
 

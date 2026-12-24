@@ -54,7 +54,13 @@
       const label = { buff: 'Buff', debuff: 'Debuff', charge: 'Charging' }[kind];
       return h('span', { class: `intent-part ${kind}` }, label);
     });
-    return h('div', { class: 'intent', title: `Next action: ${intent.name}` }, h('small', null, intent.name), h('div', null, parts));
+    return h(
+      'div',
+      { class: 'intent' },
+      h('small', null, intent.name),
+      h('div', null, parts),
+      intent.details.length > 0 && h('small', null, intent.details.join(', '))
+    );
   }
 
   Game.combatView = function (combat, selectedUid, actions) {

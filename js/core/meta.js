@@ -37,5 +37,5 @@
     };
   }
 
-  Object.assign(Game, { createMeta, META_KEY: KEY, UNLOCK_ORDER });
+  Object.assign(Game, { createMeta, UNLOCK_ORDER });
 })((globalThis.Game = globalThis.Game || {}));

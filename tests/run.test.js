@@ -2,7 +2,8 @@ const test = require('node:test');
 const assert = require('node:assert');
 const { Game, fight } = require('./helpers.js');
 
-const SEEDS = Array.from({ length: 200 }, (_, i) => i + 1);
+// The last four once had no spare battle room to turn into a missing room type.
+const SEEDS = [...Array.from({ length: 200 }, (_, i) => i + 1), 13162, 153485, 183876, 197456];
 const newRun = (options) => Game.createRun({ seed: 7, ...options });
 
 // Puts the run directly in front of a node of the wanted type and enters it.

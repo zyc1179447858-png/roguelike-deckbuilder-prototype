@@ -54,6 +54,14 @@ test('area attacks hit every enemy and killing all of them wins', () => {
   assert.strictEqual(c.outcome, 'won');
 });
 
+test('a killing blow still applies the rest of the card', () => {
+  const c = fight({ player: { hp: 30, maxHp: 70 } });
+  c.enemies[0].hp = 5;
+  play(c, 'leech_blade');
+  assert.strictEqual(c.outcome, 'won');
+  assert.strictEqual(c.player.hp, 34);
+});
+
 test('Block from cards includes Poise and expires at the next turn', () => {
   const c = fight();
   c.player.status = { poise: 2 };

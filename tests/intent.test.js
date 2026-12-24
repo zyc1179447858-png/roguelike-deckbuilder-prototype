@@ -72,6 +72,13 @@ test('intent damage reflects Might, Sapped and Exposed', () => {
   assert.strictEqual(Game.describeIntent(c, slug).damage, 13);
 });
 
+test('intents name the buffs and debuffs they will apply', () => {
+  const c = fight({ enemies: ['cinder_regent'] });
+  const intent = Game.describeIntent(c, c.enemies[0]);
+  assert.deepStrictEqual(intent.kinds, ['debuff']);
+  assert.deepStrictEqual(intent.details, ['Sapped 2', 'Exposed 2']);
+});
+
 test('a freshly applied debuff survives the turn it was applied', () => {
   const c = fight({ player: toughPlayer, enemies: ['fang_stalker'] });
   Game.endTurn(c);
