@@ -119,16 +119,16 @@
 
     // Boss
     cinder_regent: {
-      name: 'The Cinder Regent', hp: [180, 180], color: '#d4562f', shape: 'crown', boss: true,
+      name: 'The Cinder Regent', hp: [150, 150], color: '#d4562f', shape: 'crown', boss: true,
       pattern: 'Below half HP the crown ignites: debuffs burn away and the attacks change.',
       moves: {
         decree: move('Royal Decree', debuff('sapped', 2), debuff('exposed', 2)),
-        sceptre: move('Sceptre Strike', hit(13)),
-        court: move('Ashen Ward', guard(15), buff('might', 2)),
-        ignite: move('Crown Ablaze', cleanse(), buff('might', 2), guard(10)),
-        barrage: move('Spark Barrage', hit(4, 4)),
-        inferno: move('Inferno', hit(20)),
-        smoulder: move('Smoulder', guard(12), debuff('venom', 3)),
+        sceptre: move('Sceptre Strike', hit(12)),
+        court: move('Ashen Ward', guard(12), buff('might', 1)),
+        ignite: move('Crown Ablaze', cleanse(), buff('might', 1), guard(10)),
+        barrage: move('Spark Barrage', hit(3, 4)),
+        inferno: move('Inferno', hit(18)),
+        smoulder: move('Smoulder', guard(10), debuff('venom', 3)),
       },
       next(enemy) {
         if (enemy.flags.ablaze) {

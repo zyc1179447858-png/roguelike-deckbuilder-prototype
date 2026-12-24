@@ -100,7 +100,7 @@ test('the boss ignites once below half HP, sheds debuffs and changes pattern', (
   const c = fight({ player: toughPlayer, enemies: ['cinder_regent'] });
   const boss = c.enemies[0];
   assert.strictEqual(boss.move, 'decree');
-  boss.hp = 80;
+  boss.hp = boss.maxHp / 2;
   Game.endTurn(c);
   assert.strictEqual(boss.move, 'ignite');
   boss.status.exposed = 5;
