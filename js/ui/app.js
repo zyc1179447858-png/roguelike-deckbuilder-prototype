@@ -37,6 +37,15 @@
       ui.selected = null;
       Game.endTurn(run.combat);
     },
+    discardCard(uid) {
+      Game.discardForPending(run.combat, uid);
+    },
+    finishDiscard() {
+      Game.finishDiscard(run.combat);
+    },
+    activateRelic(id) {
+      Game.activateRelic(run.combat, id);
+    },
     finishCombat() {
       const won = run.combat.outcome === 'won';
       Game.finishCombat(run);
@@ -86,7 +95,7 @@
   function screen() {
     switch (run.phase) {
       case 'combat':
-        return Game.combatView(run.combat, ui.selected, actions);
+        return Game.combatView(run.combat, ui, actions);
       case 'reward':
         return screens.reward(run, ui.unlocked, actions);
       case 'won':

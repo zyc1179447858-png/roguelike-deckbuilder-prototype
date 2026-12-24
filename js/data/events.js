@@ -1,114 +1,171 @@
 (function (Game) {
-  const canSpendHp = (amount) => (run) => run.hp > amount;
   const canPay = (amount) => (run) => run.gold >= amount;
-  const relicText = (id) => (id ? `You receive the ${Game.RELICS[id].name}.` : 'Nothing answers.');
-  const leave = { label: 'Walk on', apply: () => 'You leave it be.' };
+  const canSpendHp = (amount) => (run) => run.hp > amount;
+  const nameOf = (id) => Game.CARDS[id].name;
 
-  const beginRemoval = (run) => {
-    run.event.removing = true;
-    return 'Choose a card to forget.';
+  const addCard = (run, id) => {
+    run.deck.push(id);
+    return nameOf(id);
   };
 
+  const grantRelic = (run, id) => {
+    if (run.relics.includes(id)) return `You already carry the ${Game.RELICS[id].name}.`;
+    run.relics.push(id);
+    return `You receive the ${Game.RELICS[id].name}.`;
+  };
+
+  const beginRemoval = (count) => (run) => {
+    run.event.removing = count;
+    return count === 1 ? 'Choose a card to forget.' : `Choose ${count} cards to forget.`;
+  };
+
+  const leave = (label, text, gold = 0) => ({
+    label,
+    apply(run) {
+      if (gold) Game.gainGold(run, gold);
+      return text;
+    },
+  });
+
   Game.EVENTS = {
-    well: {
-      title: 'The Murmuring Well',
-      text: 'A ring of old stones surrounds water that hums softly to itself.',
+    lost_bazaar: {
+      title: 'The Lost Bazaar',
+      text: 'Stalls of grey cloth stand in a ring, tended by no one. Coins still sit in the trays.',
       options: [
         {
-          label: 'Toss in 30 gold (heal 20 HP)',
-          can: canPay(30),
+          label: 'Pay 35 gold for a card (gain a random common card)',
+          can: canPay(35),
           apply(run) {
-            run.gold -= 30;
-            Game.healRun(run, 20);
-            return 'Warmth rises from the water.';
+            run.gold -= 35;
+            const [id] = Game.rollCards(run, 1, { common: 1 });
+            return `A stallkeeper hands you ${addCard(run, id)}.`;
           },
         },
         {
-          label: 'Reach into the depths (lose 9 HP, gain a relic)',
-          can: canSpendHp(9),
+          label: 'Offer 8 HP (gain Starfire Shield)',
+          can: canSpendHp(8),
           apply(run) {
-            run.hp -= 9;
-            return relicText(Game.gainRandomRelic(run));
+            run.hp -= 8;
+            return `Warmth leaves you, and ${addCard(run, 'starfire_shield')} remains.`;
           },
         },
-        leave,
+        leave('Take nothing and leave (gain 5 gold)', 'You pocket 5 loose coins on the way out.', 5),
       ],
     },
-    cart: {
-      title: 'Overturned Cart',
-      text: 'A merchant cart lies on its side. Whoever owned it left in a hurry.',
+    shattered_stele: {
+      title: 'The Shattered Stele',
+      text: 'A cracked stone stands in a ring of ash. Something under it is still awake.',
       options: [
         {
-          label: 'Gather the coins (45 gold)',
+          label: 'Sacrifice 25 gold (gain 2 random common cards and Corrosive Grasp)',
+          can: canPay(25),
           apply(run) {
-            run.gold += 45;
-            return 'Your purse grows heavier.';
+            run.gold -= 25;
+            const ids = Game.rollCards(run, 2, { common: 1 });
+            for (const id of ids) addCard(run, id);
+            addCard(run, 'corrosive_grasp');
+            return `${ids.map(nameOf).join(' and ')} come to you, and Corrosive Grasp clings to your deck.`;
           },
         },
+        leave('Refuse the offering (gain 8 gold)', 'You take 8 gold from the ash and walk on.', 8),
         {
-          label: 'Take the travel rations (heal 15 HP)',
+          label: 'Break the stele with 5 HP (gain Ring of the Dark Tide)',
+          can: canSpendHp(5),
           apply(run) {
-            Game.healRun(run, 15);
-            return 'Stale, but filling.';
+            run.hp -= 5;
+            return grantRelic(run, 'dark_tide_ring');
           },
         },
       ],
     },
-    hermit: {
-      title: 'The Quiet Hermit',
-      text: '"You carry too much," says an old woman tending a tiny fire.',
+    still_lake: {
+      title: 'The Still Lake',
+      text: 'The water holds your reflection perfectly. It breathes when you breathe.',
+      // No choice at all: the lake simply gives and takes.
+      onEnter(run) {
+        Game.healRun(run, 5);
+        addCard(run, 'echo');
+        return 'You drink, and rise steadier. An Echo follows you out of the water.';
+      },
+      options: [],
+    },
+    ember_altar: {
+      title: 'The Ember Altar',
+      text: 'Coals glow in a bowl of black iron. The heat leans toward you like a patient animal.',
       options: [
-        { label: 'Let her lighten your burden (remove a card)', apply: beginRemoval },
         {
-          label: 'Share her stew (gain 6 max HP)',
+          label: 'Pay 45 gold for a card (gain Flame Impact)',
+          can: canPay(45),
           apply(run) {
-            run.maxHp += 6;
-            run.hp += 6;
-            return 'You feel sturdier.';
+            run.gold -= 45;
+            return `The coals flare, and ${addCard(run, 'flame_impact')} is yours.`;
           },
         },
-        leave,
-      ],
-    },
-    duelist: {
-      title: 'Masked Duelist',
-      text: 'A figure in a tin mask offers to teach you something, the hard way.',
-      options: [
         {
-          label: 'Accept the lesson (lose 12 HP, gain a random rare card)',
+          label: 'Offer 12 HP (gain Ember Sigil)',
           can: canSpendHp(12),
           apply(run) {
             run.hp -= 12;
-            const [id] = Game.rollCards(run, 1, { rare: 1 });
-            run.deck.push(id);
-            return `You learn ${Game.CARDS[id].name}.`;
+            return grantRelic(run, 'ember_sigil');
           },
         },
-        leave,
+        leave('Walk away from the altar', 'The coals dim behind you.'),
       ],
     },
-    idol: {
-      title: 'Cracked Idol',
-      text: 'A squat clay idol holds a bowl of glittering coins. Its eyes follow you.',
+    mist_caravan: {
+      title: 'The Mist Caravan',
+      text: 'A trader in layered veils taps a heavy ledger. "Forgetting costs, but I am fair."',
       options: [
         {
-          label: 'Grab the coins (80 gold, lose 8 max HP)',
-          apply(run) {
-            run.gold += 80;
-            run.maxHp -= 8;
-            run.hp = Math.min(run.hp, run.maxHp);
-            return 'The idol grins as your strength ebbs.';
-          },
-        },
-        {
-          label: 'Leave an offering (pay 50 gold, gain a relic)',
+          label: 'Pay 50 gold to remove 1 card',
           can: canPay(50),
           apply(run) {
             run.gold -= 50;
-            return relicText(Game.gainRandomRelic(run));
+            return beginRemoval(1)(run);
           },
         },
-        leave,
+        {
+          label: 'Pay 85 gold to remove 2 cards',
+          can: canPay(85),
+          apply(run) {
+            run.gold -= 85;
+            return beginRemoval(2)(run);
+          },
+        },
+        leave('Wave the caravan on', 'The veiled trader folds the ledger shut and leaves.'),
+      ],
+    },
+    wasteland_ruins: {
+      title: 'The Wasteland Ruins',
+      text: 'A strongbox sits in the rubble, banded in dull iron and humming faintly.',
+      options: [
+        {
+          label: 'Open the strongbox (gain 25 gold and a random uncommon card)',
+          apply(run) {
+            Game.gainGold(run, 25);
+            const [id] = Game.rollCards(run, 1, { uncommon: 1 });
+            return `25 gold, and ${addCard(run, id)}.`;
+          },
+        },
+        {
+          label: 'Stay wary (heal 10 HP)',
+          apply(run) {
+            Game.healRun(run, 10);
+            return 'You rest against the rubble and recover 10 HP.';
+          },
+        },
+        {
+          label: 'Force it open with 5 HP (gain 40 gold, a random rare card and Bloodthirst)',
+          can: canSpendHp(5),
+          apply(run) {
+            run.hp -= 5;
+            Game.gainGold(run, 40);
+            const [id] = Game.rollCards(run, 1, { rare: 1 });
+            addCard(run, id);
+            addCard(run, 'bloodthirst');
+            return `40 gold and ${nameOf(id)}. Bloodthirst takes hold of your deck.`;
+          },
+        },
       ],
     },
   };

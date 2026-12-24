@@ -1,18 +1,22 @@
 (function (Game) {
   const { h } = Game;
 
-  Game.cardEl = function (id, opts = {}) {
-    const def = Game.CARDS[id];
+  // `card` is a card instance ({ id, upgraded }) or a bare card id.
+  Game.cardEl = function (card, opts = {}) {
+    const instance = typeof card === 'string' ? { id: card } : card;
+    const def = Game.cardDef(instance);
+    const cost = opts.cost === undefined ? def.cost : opts.cost;
+    const costLabel = def.unplayable ? '—' : def.xcost ? 'X' : String(cost);
     return h(
       'button',
       {
         class: `card ${def.type} ${def.rarity}${opts.selected ? ' selected' : ''}`,
         disabled: opts.disabled,
         onclick: opts.onclick,
-        'data-card': id,
+        'data-card': def.id,
       },
-      h('span', { class: 'cost' }, String(def.cost)),
-      h('span', { class: 'card-name' }, def.name),
+      h('span', { class: 'cost' }, costLabel),
+      h('span', { class: 'card-name' }, def.name + (def.upgraded ? '+' : '')),
       h('span', { class: 'card-type' }, def.type),
       h('span', { class: 'card-art' }),
       h('span', { class: 'card-text' }, def.text),
@@ -30,6 +34,16 @@
     );
   }
 
+  function effectChips(combat) {
+    const chips = [];
+    if (combat.attackBonus) chips.push(['+Damage this turn', combat.attackBonus]);
+    if (combat.blockReduction) chips.push(['Guarded', combat.blockReduction]);
+    if (combat.riposte) chips.push(['Riposte', `${combat.riposte.damage}/${combat.riposte.exposed}`]);
+    if (combat.darkTide) chips.push(['Dark Tide', `+${combat.darkTide}`]);
+    if (combat.poisonBonus) chips.push(['Poison surge', `+${combat.poisonBonus}`]);
+    return chips.map(([label, value]) => h('span', { class: 'status' }, `${label} ${value}`));
+  }
+
   function vitals(unit) {
     return [
       h(
@@ -38,7 +52,7 @@
         h('div', { class: 'hpfill', style: `width:${(100 * unit.hp) / unit.maxHp}%` }),
         h('span', null, `${unit.hp} / ${unit.maxHp}`)
       ),
-      unit.block > 0 && h('div', { class: 'block-badge', title: 'Block absorbs damage.' }, `Block ${unit.block}`),
+      unit.block > 0 && h('div', { class: 'block-badge', title: 'Block absorbs attack damage.' }, `Block ${unit.block}`),
       statusRow(unit),
     ];
   }
@@ -63,15 +77,17 @@
     );
   }
 
-  Game.combatView = function (combat, selectedUid, actions) {
+  Game.combatView = function (combat, ui, actions) {
     const living = combat.enemies.filter((e) => e.hp > 0);
-    const selected = combat.hand.find((c) => c.uid === selectedUid);
+    const selected = combat.hand.find((c) => c.uid === ui.selected);
+    const pending = combat.pending;
 
     const clickCard = (card) => {
-      const def = Game.CARDS[card.id];
+      if (pending) return actions.discardCard(card.uid);
+      const def = Game.cardDef(card);
       if (!def.needsTarget) return actions.play(card.uid);
       if (living.length === 1) return actions.play(card.uid, combat.enemies.indexOf(living[0]));
-      actions.select(selectedUid === card.uid ? null : card.uid);
+      actions.select(ui.selected === card.uid ? null : card.uid);
     };
 
     const enemyEl = (enemy, i) => {
@@ -91,16 +107,43 @@
       );
     };
 
+    const usableRelics = combat.relics.filter(
+      (id) => Game.RELICS[id].activate && !combat.relicState[id] && !pending
+    );
+
+    const hint = pending
+      ? `${pending.label}: click ${pending.remaining === 1 ? 'a card' : `${pending.remaining} cards`} to discard${
+          pending.any ? ` (up to ${pending.max})` : ''
+        }.`
+      : selected
+        ? `Choose a target for ${Game.cardDef(selected).name}.`
+        : combat.log.slice(-3).join('  ·  ');
+
     return h(
       'div',
       { class: 'combat' },
       h(
         'div',
         { class: 'arena' },
-        h('div', { class: 'unit player' }, h('div', { class: 'sprite hero' }), h('div', { class: 'name' }, 'Wayfarer'), vitals(combat.player)),
+        h(
+          'div',
+          { class: 'unit player' },
+          h('div', { class: 'sprite hero' }),
+          h('div', { class: 'name' }, 'Wayfarer'),
+          vitals(combat.player),
+          h('div', { class: 'statuses' }, effectChips(combat))
+        ),
         h('div', { class: 'enemies' }, combat.enemies.map((enemy, i) => enemy.hp > 0 && enemyEl(enemy, i)))
       ),
-      h('div', { class: 'hint' }, selected ? `Choose a target for ${Game.CARDS[selected.id].name}.` : combat.log.slice(-3).join('  ·  ')),
+      combat.powers.length > 0 &&
+        h(
+          'div',
+          { class: 'statuses powers' },
+          combat.powers.map((card) =>
+            h('span', { class: 'relic', title: Game.cardDef(card).text }, Game.cardDef(card).name)
+          )
+        ),
+      h('div', { class: 'hint' }, hint),
       h(
         'div',
         { class: 'controls' },
@@ -110,17 +153,22 @@
           { class: 'piles' },
           h('span', null, `Draw ${combat.drawPile.length}`),
           h('span', null, `Discard ${combat.discardPile.length}`),
-          h('span', null, `Faded ${combat.fadedPile.length}`)
+          h('span', null, `Exhaust ${combat.exhaustPile.length}`)
         ),
-        h('button', { class: 'primary end-turn', onclick: actions.endTurn }, 'End turn')
+        usableRelics.map((id) =>
+          h('button', { class: 'relic-button', title: Game.RELICS[id].text, onclick: () => actions.activateRelic(id) }, Game.RELICS[id].name)
+        ),
+        pending && h('button', { class: 'primary', onclick: actions.finishDiscard }, 'Done'),
+        !pending && h('button', { class: 'primary end-turn', onclick: actions.endTurn }, 'End turn')
       ),
       h(
         'div',
         { class: 'hand' },
         combat.hand.map((card) =>
-          Game.cardEl(card.id, {
-            selected: card.uid === selectedUid,
-            disabled: !Game.canPlay(combat, card),
+          Game.cardEl(card, {
+            selected: card.uid === ui.selected,
+            cost: Game.cardCost(combat, card),
+            disabled: !pending && !Game.canPlay(combat, card),
             onclick: () => clickCard(card),
           })
         )

@@ -5,7 +5,8 @@
   const panel = (title, ...children) => h('section', { class: 'panel' }, h('h2', null, title), ...children);
   const button = (label, onclick, opts = {}) =>
     h('button', { class: opts.primary ? 'primary' : null, disabled: opts.disabled, onclick }, label);
-  const cardRow = (ids, options) => h('div', { class: 'card-row' }, ids.map((id, i) => Game.cardEl(id, options(id, i))));
+  const cardRow = (cards, options) =>
+    h('div', { class: 'card-row' }, cards.map((card, i) => Game.cardEl(card, options(card, i))));
   const relicChip = (id) => h('span', { class: 'relic', title: Game.RELICS[id].text }, Game.RELICS[id].name);
   const unlockNotice = (ids) =>
     ids.length > 0 &&
@@ -38,7 +39,7 @@
       const next = meta.battlesToNextUnlock();
       return panel(
         'Emberdeep',
-        h('p', null, 'Climb one floor of the deep, build your deck, and topple the Cinder Regent.'),
+        h('p', null, 'Climb one floor of the deep, build your deck, and topple the Giant Worm Lord.'),
         button('Start a new run', actions.newRun, { primary: true }),
         h('h3', null, 'Progress'),
         h('p', { class: 'muted' }, `Battles won: ${battlesWon} · Runs won: ${victories} · Cards unlocked: ${unlocked.length} / ${Game.UNLOCK_ORDER.length}`),
@@ -105,12 +106,11 @@
 
     shop(run, actions) {
       const { cards, relics, removalUsed } = run.shop;
-      const cost = (base) => Game.shopPrice(run, base);
       return panel(
         'The Lantern Market',
-        cardRow(cards.map((c) => c.id), (id, i) => ({
-          footer: cards[i].sold ? 'Sold' : `${cost(cards[i].price)} gold`,
-          disabled: cards[i].sold || run.gold < cost(cards[i].price),
+        cardRow(cards.map((c) => ({ id: c.id })), (card, i) => ({
+          footer: cards[i].sold ? 'Sold' : `${cards[i].price} gold`,
+          disabled: cards[i].sold || run.gold < cards[i].price,
           onclick: () => actions.buyCard(i),
         })),
         h(
@@ -118,15 +118,15 @@
           { class: 'choices' },
           relics.map((item, i) =>
             button(
-              `${Game.RELICS[item.id].name}: ${Game.RELICS[item.id].text} (${item.sold ? 'sold' : `${cost(item.price)} gold`})`,
+              `${Game.RELICS[item.id].name} (${Game.RELICS[item.id].rarity}): ${Game.RELICS[item.id].text} — ${item.sold ? 'sold' : `${item.price} gold`}`,
               () => actions.buyRelic(i),
-              { disabled: item.sold || run.gold < cost(item.price) }
+              { disabled: item.sold || run.gold < item.price }
             )
           ),
           button(
-            removalUsed ? 'Card removal used' : `Remove a card from your deck (${cost(Game.REMOVAL_PRICE)} gold)`,
+            removalUsed ? 'Card removal used' : `Remove a card from your deck (${Game.REMOVAL_PRICE} gold)`,
             () => actions.openPicker('shop'),
-            { disabled: removalUsed || run.gold < cost(Game.REMOVAL_PRICE) }
+            { disabled: removalUsed || run.gold < Game.REMOVAL_PRICE }
           )
         ),
         h('p', null, button('Leave the market', actions.leaveNode, { primary: true }))

@@ -1,33 +1,36 @@
 (function (Game) {
-  const START_HP = 72;
+  const START_HP = 75;
   const START_GOLD = 50;
   const REST_FRACTION = 0.3;
-  const REMOVAL_PRICE = 60;
-  const CARD_PRICES = { common: 45, uncommon: 70, rare: 115 };
-  const RELIC_PRICE = 130;
+  const REMOVAL_PRICE = 75;
+  const CARD_PRICES = { common: [45, 55], uncommon: [70, 85], rare: [150, 175] };
+  const RELIC_PRICES = { common: [140, 160], uncommon: [240, 260], rare: [290, 320] };
   const RARITY_WEIGHTS = { common: 60, uncommon: 32, rare: 8 };
   const ELITE_RARITY_WEIGHTS = { common: 40, uncommon: 40, rare: 20 };
-  const GOLD = { battle: [12, 20], elite: [30, 40] };
+  const GOLD = { battle: [15, 25], elite: [35, 50] };
+  const BOSS_GOLD = 100;
   const EARLY_ROWS = 3;
 
   function requirePhase(run, phase) {
     if (run.phase !== phase) throw new Error(`Expected phase "${phase}", got "${run.phase}".`);
   }
 
-  function relicValue(run, key, initial, combine) {
-    return run.relics.reduce((total, id) => {
-      const value = Game.RELICS[id][key];
-      return value === undefined ? total : combine(total, value);
-    }, initial);
-  }
-
   function healRun(run, amount) {
     run.hp = Math.min(run.maxHp, run.hp + amount);
   }
 
+  // Every gold gain goes through here so relics can add to it.
+  function gainGold(run, amount) {
+    const bonus = run.relics.reduce((total, id) => total + (Game.RELICS[id].goldBonus || 0), 0);
+    run.gold += amount + bonus;
+    return amount + bonus;
+  }
+
   function cardPool(run) {
     return Object.values(Game.CARDS).filter(
-      (c) => c.rarity !== 'starter' && (!c.locked || run.unlocked.includes(c.id))
+      (c) =>
+        RARITY_WEIGHTS[c.rarity] &&
+        (!c.locked || run.unlocked.includes(c.id))
     );
   }
 
@@ -100,14 +103,23 @@
     run.phase = 'combat';
   }
 
+  const priceIn = (rng, range) => rng.int(range[0], range[1]);
+
   function openShop(run) {
-    const jitter = (base) => Math.round(base * (0.9 + run.rng.next() * 0.2));
     run.shop = {
-      cards: rollCards(run, 5).map((id) => ({ id, price: jitter(CARD_PRICES[Game.CARDS[id].rarity]), sold: false })),
+      cards: rollCards(run, 5).map((id) => ({
+        id,
+        price: priceIn(run.rng, CARD_PRICES[Game.CARDS[id].rarity]),
+        sold: false,
+      })),
       relics: run.rng
         .shuffle(unownedRelics(run))
         .slice(0, 2)
-        .map((id) => ({ id, price: jitter(RELIC_PRICE), sold: false })),
+        .map((id) => ({
+          id,
+          price: priceIn(run.rng, RELIC_PRICES[Game.RELICS[id].rarity]),
+          sold: false,
+        })),
       removalUsed: false,
     };
     run.phase = 'shop';
@@ -118,7 +130,9 @@
     const unseen = all.filter((id) => !run.seenEvents.includes(id));
     const id = run.rng.pick(unseen.length ? unseen : all);
     run.seenEvents.push(id);
-    run.event = { id, result: null, removing: false };
+    run.event = { id, result: null, removing: 0 };
+    const entered = Game.EVENTS[id].onEnter?.(run);
+    if (entered) run.event.result = entered;
     run.phase = 'event';
   }
 
@@ -144,15 +158,13 @@
       run.phase = 'lost';
       return;
     }
-    for (const id of run.relics) Game.RELICS[id].onCombatWon?.(run);
     const type = run.map.nodes[run.position].type;
     if (type === 'boss') {
+      gainGold(run, BOSS_GOLD);
       run.phase = 'won';
       return;
     }
-    const base = run.rng.int(...GOLD[type]);
-    const gold = Math.round(base * relicValue(run, 'goldMultiplier', 1, (a, b) => a * b));
-    run.gold += gold;
+    const gold = gainGold(run, run.rng.int(...GOLD[type]));
     const elite = type === 'elite';
     run.reward = {
       gold,
@@ -173,41 +185,36 @@
     run.phase = 'map';
   }
 
-  const shopPrice = (run, base) => Math.round(base * relicValue(run, 'priceMultiplier', 1, (a, b) => a * b));
-
-  function spend(run, base) {
-    requirePhase(run, 'shop');
-    const cost = shopPrice(run, base);
-    if (run.gold < cost) return false;
-    run.gold -= cost;
-    return true;
-  }
-
   function buyCard(run, index) {
+    requirePhase(run, 'shop');
     const item = run.shop.cards[index];
-    if (item.sold || !spend(run, item.price)) return false;
+    if (!item || item.sold || run.gold < item.price) return false;
+    run.gold -= item.price;
     item.sold = true;
     run.deck.push(item.id);
     return true;
   }
 
   function buyRelic(run, index) {
+    requirePhase(run, 'shop');
     const item = run.shop.relics[index];
-    if (item.sold || !spend(run, item.price)) return false;
+    if (!item || item.sold || run.gold < item.price) return false;
+    run.gold -= item.price;
     item.sold = true;
     run.relics.push(item.id);
     return true;
   }
 
   function buyRemoval(run, deckIndex) {
-    if (run.shop.removalUsed || !spend(run, REMOVAL_PRICE)) return false;
+    requirePhase(run, 'shop');
+    if (run.shop.removalUsed || run.gold < REMOVAL_PRICE) return false;
+    run.gold -= REMOVAL_PRICE;
     run.shop.removalUsed = true;
     run.deck.splice(deckIndex, 1);
     return true;
   }
 
-  const restAmount = (run) =>
-    Math.round(run.maxHp * REST_FRACTION) + relicValue(run, 'restBonus', 0, (a, b) => a + b);
+  const restAmount = (run) => Math.round(run.maxHp * REST_FRACTION);
 
   function restHeal(run) {
     requirePhase(run, 'rest');
@@ -224,7 +231,7 @@
   function chooseOption(run, index) {
     requirePhase(run, 'event');
     const option = Game.EVENTS[run.event.id].options[index];
-    if (run.event.result || (option.can && !option.can(run))) return false;
+    if (!option || run.event.result || (option.can && !option.can(run))) return false;
     run.event.result = option.apply(run);
     return true;
   }
@@ -233,8 +240,10 @@
     requirePhase(run, 'event');
     if (!run.event.removing) throw new Error('This event is not removing a card.');
     const [id] = run.deck.splice(deckIndex, 1);
-    run.event.removing = false;
-    run.event.result = `You forget ${Game.CARDS[id].name}.`;
+    run.event.removing -= 1;
+    run.event.result = run.event.removing
+      ? `You forget ${Game.CARDS[id].name}. ${run.event.removing} to go.`
+      : `You forget ${Game.CARDS[id].name}.`;
   }
 
   function leaveNode(run) {
@@ -246,7 +255,7 @@
 
   Object.assign(Game, {
     createRun, availableNodes, enterNode, finishCombat, takeCard, rollCards, cardPool, gainRandomRelic,
-    healRun, shopPrice, buyCard, buyRelic, buyRemoval, restAmount, restHeal, restForget,
-    chooseOption, eventRemove, leaveNode, REMOVAL_PRICE,
+    healRun, gainGold, buyCard, buyRelic, buyRemoval, restAmount, restHeal, restForget,
+    chooseOption, eventRemove, leaveNode, REMOVAL_PRICE, CARD_PRICES, RELIC_PRICES, GOLD,
   });
 })((globalThis.Game = globalThis.Game || {}));

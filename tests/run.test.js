@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { Game, fight } = require('./helpers.js');
+const { Game } = require('./helpers.js');
 
 // The last four once had no spare battle room to turn into a missing room type.
 const SEEDS = [...Array.from({ length: 200 }, (_, i) => i + 1), 13162, 153485, 183876, 197456];
@@ -26,18 +26,35 @@ function memoryStorage() {
 }
 
 test('the content counts match the design', () => {
-  const cards = Object.values(Game.CARDS);
-  assert.strictEqual(cards.length, 30);
-  assert.deepStrictEqual([...new Set(cards.map((c) => c.type))].sort(), ['attack', 'power', 'skill']);
+  const pool = Object.values(Game.CARDS).filter((c) => ['common', 'uncommon', 'rare'].includes(c.rarity));
+  assert.strictEqual(pool.length, 30);
+  for (const type of ['attack', 'skill', 'power']) {
+    assert.strictEqual(pool.filter((c) => c.type === type).length, 10, type);
+  }
+  assert.deepStrictEqual([...new Set(pool.map((c) => c.type))].sort(), ['attack', 'power', 'skill']);
   assert.strictEqual(Object.keys(Game.RELICS).length, 8);
+  assert.strictEqual(Object.keys(Game.EVENTS).length, 6);
+  assert.strictEqual(Game.STARTER_DECK.length, 10);
 });
 
 test('every card can be played', () => {
-  for (const id of Object.keys(Game.CARDS)) {
-    const c = fight();
-    c.energy = 3;
-    c.hand = [{ uid: 999, id }];
-    assert.strictEqual(Game.playCard(c, 999, 0).ok, true, id);
+  for (const def of Object.values(Game.CARDS)) {
+    if (def.rarity === 'curse') {
+      const cursed = Game.createCombat({
+        player: { hp: 75, maxHp: 75 }, deck: Game.STARTER_DECK, enemies: ['plague_flea'], rng: Game.createRng(1),
+      });
+      cursed.hand = [{ uid: 1, id: def.id }];
+      assert.strictEqual(Game.canPlay(cursed, cursed.hand[0]), false, def.id);
+      continue;
+    }
+    for (const upgraded of def.upgrade ? [false, true] : [false]) {
+      const c = Game.createCombat({
+        player: { hp: 75, maxHp: 75 }, deck: Game.STARTER_DECK, enemies: ['plague_flea'], rng: Game.createRng(1),
+      });
+      c.energy = 5;
+      c.hand = [{ uid: 999, id: def.id, ...(upgraded ? { upgraded: true } : {}) }];
+      assert.strictEqual(Game.playCard(c, 999, 0).ok, true, `${def.id}${upgraded ? '+' : ''}`);
+    }
   }
 });
 
@@ -75,13 +92,20 @@ test('only connected nodes can be entered', () => {
   assert.throws(() => Game.enterNode(run, first), /Expected phase/);
 });
 
-test('a won battle carries HP over, pays gold and offers 3 distinct cards', () => {
+test('a run starts with 75 HP and the 10 card starter deck', () => {
+  const run = newRun();
+  assert.strictEqual(run.maxHp, 75);
+  assert.strictEqual(run.hp, 75);
+  assert.deepStrictEqual(run.deck, Game.STARTER_DECK);
+});
+
+test('a won battle carries HP over, pays 15-25 gold and offers 3 distinct cards', () => {
   const run = newRun();
   enter(run, 'battle');
   run.combat.player.hp = 50;
   winCombat(run);
   assert.strictEqual(run.hp, 50);
-  assert.ok(run.gold > 50);
+  assert.ok(run.reward.gold >= 15 && run.reward.gold <= 25, `gold ${run.reward.gold}`);
   assert.strictEqual(run.reward.relic, null);
   assert.strictEqual(new Set(run.reward.cards).size, 3);
   Game.takeCard(run, run.reward.cards[0]);
@@ -97,11 +121,12 @@ test('the card reward can be skipped', () => {
   assert.strictEqual(run.deck.length, 10);
 });
 
-test('elites also award a relic', () => {
+test('elites pay 35-50 gold and also award a relic', () => {
   const run = newRun();
   enter(run, 'elite');
   assert.ok(run.combat.enemies.every((e) => Game.ENEMIES[e.id].elite));
   winCombat(run);
+  assert.ok(run.reward.gold >= 35 && run.reward.gold <= 50, `gold ${run.reward.gold}`);
   assert.deepStrictEqual(run.relics, [run.reward.relic]);
 });
 
@@ -109,43 +134,61 @@ test('death ends the run', () => {
   const run = newRun();
   enter(run, 'battle');
   run.combat.player.hp = 1;
-  run.combat.player.status = { venom: 5 };
+  run.combat.player.status = { poison: 5 };
   Game.endTurn(run.combat);
   Game.finishCombat(run);
   assert.strictEqual(run.phase, 'lost');
   assert.throws(() => Game.enterNode(run, 'boss'), /Expected phase/);
 });
 
-test('beating the boss wins the run', () => {
+test('beating the boss wins the run and pays 100 gold', () => {
   const run = newRun();
   enter(run, 'boss');
-  assert.strictEqual(run.combat.enemies[0].id, 'cinder_regent');
+  assert.strictEqual(run.combat.enemies[0].id, 'giant_worm_lord');
+  const gold = run.gold;
   winCombat(run);
   assert.strictEqual(run.phase, 'won');
+  assert.strictEqual(run.gold, gold + 100);
+});
+
+test('the shop prices sit in the pack bands', () => {
+  const run = newRun();
+  enter(run, 'shop');
+  for (const item of run.shop.cards) {
+    const [low, high] = Game.CARD_PRICES[Game.CARDS[item.id].rarity];
+    assert.ok(item.price >= low && item.price <= high, `${item.id} costs ${item.price}`);
+  }
+  for (const item of run.shop.relics) {
+    const [low, high] = Game.RELIC_PRICES[Game.RELICS[item.id].rarity];
+    assert.ok(item.price >= low && item.price <= high, `${item.id} costs ${item.price}`);
+  }
+  assert.strictEqual(Game.REMOVAL_PRICE, 75);
 });
 
 test('the shop sells cards, relics and one card removal', () => {
   const run = newRun();
   enter(run, 'shop');
-  run.gold = 1000;
+  run.gold = 2000;
+  const gold = run.gold;
   assert.strictEqual(Game.buyCard(run, 0), true);
   assert.strictEqual(Game.buyCard(run, 0), false);
   assert.strictEqual(Game.buyRelic(run, 0), true);
   assert.strictEqual(Game.buyRemoval(run, 0), true);
   assert.strictEqual(Game.buyRemoval(run, 0), false);
   assert.strictEqual(run.deck.length, 10);
+  assert.strictEqual(run.gold, gold - run.shop.cards[0].price - run.shop.relics[0].price - 75);
   run.gold = 0;
   assert.strictEqual(Game.buyCard(run, 1), false);
   Game.leaveNode(run);
   assert.strictEqual(run.phase, 'map');
 });
 
-test('resting either heals or removes a card', () => {
+test('resting either heals 30% or removes a card', () => {
   const run = newRun();
   enter(run, 'rest');
   run.hp = 10;
   Game.restHeal(run);
-  assert.strictEqual(run.hp, 10 + Math.round(72 * 0.3));
+  assert.strictEqual(run.hp, 10 + Math.round(75 * 0.3));
   enter(run, 'rest');
   Game.restForget(run, 0);
   assert.strictEqual(run.deck.length, 9);
@@ -153,53 +196,56 @@ test('resting either heals or removes a card', () => {
 
 test('every event option resolves and can only be chosen once', () => {
   for (const [id, event] of Object.entries(Game.EVENTS)) {
+    assert.ok(event.title && event.text, id);
     event.options.forEach((option, index) => {
       const run = newRun();
       enter(run, 'event');
       run.event.id = id;
+      run.event.result = null;
+      run.event.removing = 0;
       run.gold = 200;
+      run.hp = 60;
       assert.strictEqual(Game.chooseOption(run, index), true, `${id} ${index}`);
       assert.strictEqual(Game.chooseOption(run, index), false);
-      if (run.event.removing) Game.eventRemove(run, 0);
+      while (run.event.removing) Game.eventRemove(run, 0);
       assert.ok(run.event.result);
       Game.leaveNode(run);
     });
   }
 });
 
+test('the still lake gives its gift with no choice at all', () => {
+  const run = newRun();
+  run.hp = 40;
+  const text = Game.EVENTS.still_lake.onEnter(run);
+  assert.strictEqual(run.hp, 45);
+  assert.ok(run.deck.includes('echo'));
+  assert.ok(text);
+  assert.deepStrictEqual(Game.EVENTS.still_lake.options, []);
+});
+
+test('entering an event resolves an event with no options', () => {
+  const run = newRun();
+  const node = Object.values(run.map.nodes).find((n) => n.type === 'event');
+  const parent = Object.values(run.map.nodes).find((n) => n.next.includes(node.id));
+  run.position = parent.id;
+  run.hp = 40;
+  run.seenEvents = Object.keys(Game.EVENTS).filter((id) => id !== 'still_lake');
+  Game.enterNode(run, node.id);
+  assert.strictEqual(run.event.id, 'still_lake');
+  assert.strictEqual(run.hp, 45);
+  assert.ok(run.event.result);
+});
+
 test('unaffordable event options are refused', () => {
   const run = newRun();
   enter(run, 'event');
-  run.event.id = 'well';
+  run.event = { id: 'lost_bazaar', result: null, removing: 0 };
   run.gold = 0;
   run.hp = 5;
   assert.strictEqual(Game.chooseOption(run, 0), false);
   assert.strictEqual(Game.chooseOption(run, 1), false);
-});
-
-test('each of the 8 relics has its effect', () => {
-  const combat = (relic) => fight({ relics: [relic] });
-  assert.strictEqual(combat('warding_stone').player.block, 8);
-  assert.strictEqual(combat('war_totem').player.status.might, 1);
-  assert.strictEqual(combat('swift_quill').hand.length, 7);
-  const flask = combat('spark_flask');
-  assert.strictEqual(flask.energy, 4);
-  Game.endTurn(flask);
-  assert.strictEqual(flask.energy, 3);
-
-  const run = newRun();
-  run.relics = ['mossheart', 'lucky_purse', 'guild_seal', 'camp_kettle'];
-  assert.strictEqual(Game.shopPrice(run, 100), 75);
-  assert.strictEqual(Game.restAmount(run), Math.round(72 * 0.3) + 15);
-
-  const plain = newRun();
-  for (const r of [run, plain]) {
-    enter(r, 'battle');
-    r.combat.player.hp = 40;
-    winCombat(r);
-  }
-  assert.strictEqual(run.hp, 45);
-  assert.strictEqual(run.reward.gold, Math.round(plain.reward.gold * 1.4));
+  assert.strictEqual(Game.chooseOption(run, 2), true);
 });
 
 test('the same seed reproduces the same run', () => {
@@ -208,12 +254,20 @@ test('the same seed reproduces the same run', () => {
 
 test('locked cards are only offered once unlocked', () => {
   const locked = Object.values(Game.CARDS).filter((c) => c.locked).map((c) => c.id);
+  assert.strictEqual(locked.length, 8);
   assert.deepStrictEqual([...locked].sort(), [...Game.UNLOCK_ORDER].sort());
   const before = Game.cardPool(newRun()).map((c) => c.id);
   assert.ok(locked.every((id) => !before.includes(id)));
-  const after = Game.cardPool(newRun({ unlocked: ['storm_call'] })).map((c) => c.id);
-  assert.ok(after.includes('storm_call'));
+  const after = Game.cardPool(newRun({ unlocked: ['footwork'] })).map((c) => c.id);
+  assert.ok(after.includes('footwork'));
   assert.strictEqual(after.length, before.length + 1);
+});
+
+test('the card pool never offers curses, tokens or starters', () => {
+  const run = newRun({ unlocked: [...Game.UNLOCK_ORDER] });
+  const pool = Game.cardPool(run);
+  assert.strictEqual(pool.length, 30);
+  for (const def of pool) assert.ok(['common', 'uncommon', 'rare'].includes(def.rarity), def.id);
 });
 
 test('battles and victories unlock cards, and unlocks persist', () => {

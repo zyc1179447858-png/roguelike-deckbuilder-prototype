@@ -4,8 +4,8 @@
   const UNLOCKS_PER_VICTORY = 2;
   // A fixed order, so progression never involves chance.
   const UNLOCK_ORDER = [
-    'second_spark', 'bulwark_slam', 'bramble_coat', 'leech_blade',
-    'keen_mind', 'storm_call', 'meteor_maul', 'kindled_heart',
+    'footwork', 'detonate', 'energy_resonance', 'ash_rebirth',
+    'final_verdict', 'phantom_finale', 'immovable_stance', 'shadow_cascade',
   ];
 
   // `storage` is anything with getItem/setItem, normally window.localStorage.

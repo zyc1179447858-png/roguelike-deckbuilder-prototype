@@ -2,17 +2,21 @@ const Game = require('./load.js');
 
 function fight(options = {}) {
   return Game.createCombat({
-    player: { hp: 70, maxHp: 70 },
+    player: { hp: 75, maxHp: 75 },
     deck: Game.STARTER_DECK,
-    enemies: ['cave_rat'],
+    enemies: ['plague_flea'],
     rng: Game.createRng(1),
     ...options,
   });
 }
 
 // Replaces the hand so a test controls exactly which cards are available.
-function giveHand(combat, ...ids) {
-  combat.hand = ids.map((id, i) => ({ uid: 1000 + i, id }));
+// Entries are card ids or partial instances such as { id: 'detonate', upgraded: true }.
+function giveHand(combat, ...cards) {
+  combat.hand = cards.map((card, i) => {
+    const instance = typeof card === 'string' ? { id: card } : card;
+    return { uid: 1000 + i, ...instance };
+  });
   return combat.hand;
 }
 

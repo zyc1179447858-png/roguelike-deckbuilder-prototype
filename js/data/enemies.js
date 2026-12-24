@@ -1,162 +1,193 @@
 (function (Game) {
   const hit = (amount, hits = 1) => ({ op: 'damage', amount, hits });
+  // Damage that changes while the player carries a status.
+  const hitIf = (amount, status, boosted, hits = 1) => ({ op: 'damage', amount, hits, swap: { status, amount: boosted } });
+  const pierce = (amount, hits = 1) => ({ op: 'damage', amount, hits, pierce: true });
   const guard = (amount) => ({ op: 'block', amount });
-  const mend = (amount) => ({ op: 'healAllies', amount });
   const buff = (status, amount) => ({ op: 'apply', to: 'self', status, amount });
   const debuff = (status, amount) => ({ op: 'apply', to: 'player', status, amount });
-  const cleanse = () => ({ op: 'cleanse' });
+  const healIf = (amount, status) => ({ op: 'heal', amount, whenStatus: status });
   const move = (name, ...effects) => ({ name, effects });
 
   // Pattern helpers. `enemy.history` holds the keys of the moves already performed.
   const loop = (...keys) => (enemy) => keys[enemy.history.length % keys.length];
   const openThen = (opener, ...keys) => (enemy) =>
     enemy.history.length === 0 ? opener : keys[(enemy.history.length - 1) % keys.length];
-  // Weighted random choice that never repeats one move more than `maxRepeat` times in a row.
-  const weighted = (weights, maxRepeat) => (enemy, rng) => {
-    const recent = enemy.history.slice(-maxRepeat);
-    const banned = recent.length === maxRepeat && recent.every((k) => k === recent[0]) ? recent[0] : null;
-    const options = Object.entries(weights).filter(([key]) => key !== banned);
-    let roll = rng.next() * options.reduce((sum, [, w]) => sum + w, 0);
-    return options.find(([, w]) => (roll -= w) < 0)[0];
-  };
 
   Game.ENEMIES = {
-    cave_rat: {
-      name: 'Cave Rat', hp: [20, 25], color: '#8d7b68', shape: 'blob',
-      pattern: 'Bites twice, then sharpens its teeth.',
-      moves: { bite: move('Bite', hit(6)), gnash: move('Gnash', buff('might', 2)) },
-      next: loop('bite', 'bite', 'gnash'),
-    },
-    moss_slug: {
-      name: 'Moss Slug', hp: [30, 35], color: '#5f8d4e', shape: 'dome',
-      pattern: 'Alternates between curling up and slamming.',
-      moves: { curl: move('Curl Up', guard(8)), slam: move('Slam', hit(9)) },
-      next: loop('curl', 'slam'),
-    },
-    thorn_imp: {
-      name: 'Thorn Imp', hp: [24, 29], color: '#b5546a', shape: 'spike',
-      pattern: 'Unpredictable: flurries or saps your strength.',
+    // Normal enemies (10)
+    plague_flea: {
+      name: 'Plague Flea', hp: [28, 35], color: '#9a8f4e', shape: 'blob',
+      pattern: 'Hides behind its shell, then bites and poisons.',
       moves: {
-        flurry: move('Flurry', hit(3, 3)),
-        jeer: move('Jeer', debuff('sapped', 2), guard(4)),
+        lurk: move('Lurk', guard(6)),
+        bite: move('Bite', hit(4), debuff('poison', 2)),
       },
-      next: weighted({ flurry: 2, jeer: 1 }, 2),
+      next: loop('lurk', 'bite', 'bite'),
     },
-    bone_archer: {
-      name: 'Bone Archer', hp: [28, 32], color: '#d9d2bc', shape: 'arrow',
-      pattern: 'Takes aim for a turn before a heavy shot.',
+    crag_beetle: {
+      name: 'Crag Beetle', hp: [38, 45], color: '#7c6b57', shape: 'dome',
+      pattern: 'Hardens its shell, then charges twice.',
       moves: {
-        aim: move('Take Aim', guard(5)),
-        loose: move('Loose', hit(14)),
-        snap: move('Snap Shot', hit(5)),
+        harden: move('Harden', guard(12)),
+        charge: move('Charge', hit(7, 2)),
       },
-      next: loop('aim', 'loose', 'snap'),
+      next: loop('harden', 'charge'),
     },
-    ember_wisp: {
-      name: 'Ember Wisp', hp: [18, 22], color: '#e8843d', shape: 'diamond',
-      pattern: 'Kindles itself once, then grows stronger every turn.',
-      moves: { kindle: move('Kindle', buff('growth', 1)), scorch: move('Scorch', hit(4)) },
-      next: openThen('kindle', 'scorch'),
-    },
-    mire_shaman: {
-      name: 'Mire Shaman', hp: [30, 34], color: '#3f8f86', shape: 'hex',
-      pattern: 'Heals its band when anyone is badly hurt, otherwise hexes and zaps.',
+    frost_spider: {
+      name: 'Frost Spider', hp: [30, 40], color: '#6f93b5', shape: 'spike',
+      pattern: 'Webs you down, then stings whatever is stuck.',
       moves: {
-        hex: move('Mire Hex', debuff('exposed', 2)),
-        zap: move('Bog Bolt', hit(7), debuff('venom', 2)),
-        rite: move('Mud Rite', mend(8)),
+        web: move('Web', hit(8), debuff('entangle', 1)),
+        sting: move('Venom Sting', hitIf(6, 'entangle', 11)),
       },
-      next(enemy, rng, combat) {
-        const hurt = combat.enemies.some((e) => e.hp > 0 && e.hp < e.maxHp / 2);
-        if (hurt && enemy.history.at(-1) !== 'rite') return 'rite';
-        return enemy.history.filter((k) => k !== 'rite').length % 2 === 0 ? 'hex' : 'zap';
-      },
+      next: loop('web', 'sting'),
     },
-    stone_sentry: {
-      name: 'Stone Sentry', hp: [40, 45], color: '#8a8f9c', shape: 'tower',
-      pattern: 'Guards while healthy. Below half HP it goes berserk.',
+    carrion_grub: {
+      name: 'Carrion Grub', hp: [22, 30], color: '#8a7a4a', shape: 'blob',
+      pattern: 'Rots your strength away, then feeds on the weakness.',
       moves: {
-        watch: move('Watch', guard(10)),
-        jab: move('Stone Jab', hit(7), guard(4)),
-        rampage: move('Rubble Storm', hit(6, 2)),
+        rot: move('Rot', hit(3), debuff('weak', 1)),
+        devour: move('Devour', hitIf(5, 'weak', 9)),
       },
-      next: (enemy) =>
-        enemy.hp < enemy.maxHp / 2 ? 'rampage' : loop('watch', 'jab')(enemy),
+      next: loop('rot', 'devour'),
     },
-
-    // Elites
-    iron_warden: {
-      name: 'Iron Warden', hp: [76, 82], color: '#6d7f95', shape: 'tower', elite: true,
-      pattern: 'Shield bash, crushing blow, then reforges its armor.',
+    soul_wraith: {
+      name: 'Soul Wraith', hp: [25, 33], color: '#8b7fb8', shape: 'wing',
+      pattern: 'Charms you open, then erodes the opening.',
       moves: {
-        bash: move('Shield Bash', hit(9), guard(9)),
-        crush: move('Crushing Blow', hit(17)),
-        reforge: move('Reforge', guard(12), buff('might', 2)),
+        charm: move('Charm', hit(5), debuff('exposed', 1)),
+        erode: move('Erode', hitIf(7, 'exposed', 10)),
       },
-      next: loop('bash', 'crush', 'reforge'),
+      next: loop('charm', 'erode'),
     },
-    fang_stalker: {
-      name: 'Fang Stalker', hp: [68, 74], color: '#9c4f96', shape: 'fang', elite: true,
-      pattern: 'Marks its prey first, then pounces or rakes.',
+    marsh_hound: {
+      name: 'Marsh Hound', hp: [32, 40], color: '#6d7f4e', shape: 'fang',
+      pattern: 'Works itself into a frenzy once, then bites for good.',
       moves: {
-        mark: move('Mark Prey', debuff('exposed', 2)),
-        rake: move('Rake', hit(5, 3)),
-        pounce: move('Pounce', hit(13)),
+        frenzy: move('Frenzy', buff('strength', 2)),
+        bite: move('Bite', hit(9)),
       },
-      next: (enemy, rng) =>
-        enemy.history.length % 4 === 0 ? 'mark' : weighted({ rake: 1, pounce: 1 }, 2)(enemy, rng),
+      next: openThen('frenzy', 'bite'),
     },
-    grave_colossus: {
-      name: 'Grave Colossus', hp: [90, 96], color: '#7a6a55', shape: 'hex', elite: true,
-      pattern: 'Slowly winds up an enormous slam.',
+    bone_spur_ghoul: {
+      name: 'Bone Spur Ghoul', hp: [40, 50], color: '#b9b09a', shape: 'hex',
+      pattern: 'Rakes twice, then breaks through armour.',
       moves: {
-        stir: move('Stir', hit(6)),
-        heave: move('Heave', guard(14)),
-        quake: move('Grave Quake', hit(26)),
+        spikes: move('Bone Spikes', hit(6, 2)),
+        fracture: move('Bone Fracture', pierce(10)),
       },
-      next: loop('stir', 'heave', 'quake'),
+      next: loop('spikes', 'spikes', 'fracture'),
     },
-
-    // Boss
-    cinder_regent: {
-      name: 'The Cinder Regent', hp: [150, 150], color: '#d4562f', shape: 'crown', boss: true,
-      pattern: 'Below half HP the crown ignites: debuffs burn away and the attacks change.',
+    plague_broodspider: {
+      name: 'Plague Broodspider', hp: [35, 45], color: '#7d8f5e', shape: 'spike',
+      pattern: 'Drips venom until it is half dead, then leaps as well.',
       moves: {
-        decree: move('Royal Decree', debuff('sapped', 2), debuff('exposed', 2)),
-        sceptre: move('Sceptre Strike', hit(12)),
-        court: move('Ashen Ward', guard(12), buff('might', 1)),
-        ignite: move('Crown Ablaze', cleanse(), buff('might', 1), guard(10)),
-        barrage: move('Spark Barrage', hit(3, 4)),
-        inferno: move('Inferno', hit(18)),
-        smoulder: move('Smoulder', guard(10), debuff('venom', 3)),
+        venom: move('Venom', hit(6), debuff('poison', 2)),
+        leap: move('Brood Leap', hit(12)),
       },
       next(enemy) {
-        if (enemy.flags.ablaze) {
-          const since = enemy.history.length - enemy.history.indexOf('ignite') - 1;
-          return ['barrage', 'smoulder', 'inferno'][since % 3];
-        }
+        if (enemy.hp > enemy.maxHp / 2) return 'venom';
+        enemy.flags.leaps = (enemy.flags.leaps || 0) + 1;
+        return enemy.flags.leaps % 2 === 0 ? 'leap' : 'venom';
+      },
+    },
+    ironclad_worm: {
+      name: 'Ironclad Worm', hp: [45, 55], color: '#8a8f9c', shape: 'dome',
+      pattern: 'Burrows and plates itself, then tunnels through your guard.',
+      moves: {
+        burrow: move('Burrow', hit(5), guard(8)),
+        tunnel: move('Tunnel', hit(5, 2)),
+      },
+      next: loop('burrow', 'tunnel'),
+    },
+    dread_ghoul: {
+      name: 'Dread Ghoul', hp: [38, 48], color: '#7a6a8a', shape: 'hex',
+      pattern: 'Howls your strength away, then strikes hard at the weakness.',
+      moves: {
+        howl: move('Dread Howl', debuff('weak', 2)),
+        blow: move('Heavy Blow', hitIf(11, 'weak', 14)),
+      },
+      next: loop('howl', 'blow'),
+    },
+
+    // Elites (3)
+    twin_crag_hound: {
+      name: 'Twin-Headed Crag Hound', hp: [80, 100], color: '#8d6a4a', shape: 'fang', elite: true,
+      pattern: 'Frenzies once, then slams with both heads every turn.',
+      moves: {
+        frenzy: move('Frenzy', buff('strength', 2)),
+        charge: move('Double Charge', hit(12, 2)),
+      },
+      next: openThen('frenzy', 'charge'),
+    },
+    ice_spider_swarm: {
+      name: 'Ice Spider Swarm', hp: [90, 110], color: '#5f86a8', shape: 'spike', elite: true,
+      pattern: 'Webs, stings, and every third turn sneers your strength away.',
+      moves: {
+        webArray: move('Web Array', hit(10), debuff('entangle', 1)),
+        venomWeb: move('Venom Web', hitIf(8, 'entangle', 13)),
+        sneer: move('Sneer', debuff('weak', 1)),
+      },
+      next(enemy) {
+        const turn = enemy.history.length + 1;
+        if (turn % 3 === 0) return 'sneer';
+        return enemy.history.filter((key) => key !== 'sneer').length % 2 === 0 ? 'webArray' : 'venomWeb';
+      },
+    },
+    abyssal_carrion_king: {
+      name: 'Abyssal Carrion King', hp: [100, 120], color: '#6b4a5e', shape: 'crown', elite: true,
+      pattern: 'Waves of rot, then drains whatever it has weakened.',
+      moves: {
+        rotWave: move('Rot Wave', hit(12), debuff('weak', 2)),
+        drain: move('Drain Life', hit(8), healIf(10, 'weak')),
+      },
+      next: loop('rotWave', 'drain'),
+    },
+
+    // Boss (two phases)
+    giant_worm_lord: {
+      name: 'Giant Worm Lord', hp: [250, 300], color: '#a3563f', shape: 'tower', boss: true,
+      pattern: 'Quakes, spits venom and coils. At half HP it charges instead, and your poison bites deeper.',
+      moves: {
+        quake: move('Ground Split', hit(18)),
+        spitVenom: move('Spit Venom', debuff('poison', 3)),
+        coil: move('Coil', guard(15)),
+        charge: move('Devastating Charge', hit(13, 2)),
+        livingVenom: move('Living Venom', hit(9), debuff('poison', 2)),
+      },
+      next(enemy, rng, combat) {
         if (enemy.hp <= enemy.maxHp / 2) {
-          enemy.flags.ablaze = true;
-          return 'ignite';
+          if (!enemy.flags.phase2) {
+            enemy.flags.phase2 = true;
+            enemy.flags.phase2Moves = 0;
+            combat.poisonBonus = 2;
+          }
+          return enemy.flags.phase2Moves++ % 2 === 0 ? 'charge' : 'livingVenom';
         }
-        return loop('decree', 'sceptre', 'court', 'sceptre')(enemy);
+        return loop('quake', 'spitVenom', 'quake', 'coil')(enemy);
       },
     },
   };
 
   Game.ENCOUNTERS = {
-    early: [['cave_rat'], ['moss_slug'], ['thorn_imp'], ['ember_wisp', 'cave_rat'], ['bone_archer']],
-    late: [
-      ['cave_rat', 'cave_rat'],
-      ['moss_slug', 'thorn_imp'],
-      ['bone_archer', 'cave_rat'],
-      ['ember_wisp', 'ember_wisp'],
-      ['stone_sentry'],
-      // The shaman acts last so its Exposed cannot change an ally's already displayed damage.
-      ['moss_slug', 'mire_shaman'],
-      ['thorn_imp', 'mire_shaman'],
+    early: [
+      ['plague_flea'],
+      ['crag_beetle'],
+      ['frost_spider'],
+      ['carrion_grub'],
+      ['soul_wraith'],
     ],
-    elite: [['iron_warden'], ['fang_stalker'], ['grave_colossus']],
-    boss: [['cinder_regent']],
+    late: [
+      ['marsh_hound'],
+      ['bone_spur_ghoul'],
+      ['plague_broodspider'],
+      ['ironclad_worm'],
+      ['dread_ghoul'],
+      ['plague_flea', 'carrion_grub'],
+      ['crag_beetle', 'plague_flea'],
+    ],
+    elite: [['twin_crag_hound'], ['ice_spider_swarm'], ['abyssal_carrion_king']],
+    boss: [['giant_worm_lord']],
   };
 })((globalThis.Game = globalThis.Game || {}));
