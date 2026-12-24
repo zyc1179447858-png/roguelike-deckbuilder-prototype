@@ -3,6 +3,7 @@
   const BASE_ENERGY = 3;
   const BASE_DRAW = 5;
   const DECAYING = ['exposed', 'sapped'];
+  const DEBUFFS = ['exposed', 'sapped', 'venom'];
 
   const status = (unit, name) => unit.status[name] || 0;
   const alive = (c) => c.enemies.filter((e) => e.hp > 0);
@@ -68,7 +69,7 @@
   }
 
   function chooseMove(c, enemy) {
-    enemy.move = Game.ENEMIES[enemy.id].next(enemy, c.rng);
+    enemy.move = Game.ENEMIES[enemy.id].next(enemy, c.rng, c);
   }
 
   function describeIntent(c, enemy) {
@@ -83,8 +84,8 @@
       } else if (e.op === 'block') {
         add('block');
         intent.block = e.amount;
-      } else if (e.op === 'heal') add('buff');
-      else if (e.op === 'apply') add(e.to === 'self' ? 'buff' : 'debuff');
+      } else if (e.op === 'apply') add(e.to === 'self' ? 'buff' : 'debuff');
+      else add('buff');
     }
     if (intent.kinds.length === 0) intent.kinds.push('charge');
     return intent;
@@ -197,8 +198,11 @@
     for (const e of move.effects) {
       if (e.op === 'damage') attack(c, enemy, c.player, e.amount, e.hits || 1);
       else if (e.op === 'block') enemy.block += e.amount;
-      else if (e.op === 'heal') enemy.hp = Math.min(enemy.maxHp, enemy.hp + e.amount);
-      else if (e.op === 'apply' && e.to === 'self') addStatus(enemy, e.status, e.amount);
+      else if (e.op === 'healAllies') {
+        for (const ally of alive(c)) ally.hp = Math.min(ally.maxHp, ally.hp + e.amount);
+      } else if (e.op === 'cleanse') {
+        for (const name of DEBUFFS) delete enemy.status[name];
+      } else if (e.op === 'apply' && e.to === 'self') addStatus(enemy, e.status, e.amount);
       else if (e.op === 'apply') {
         if (status(c.player, e.status) === 0) fresh.add(e.status);
         addStatus(c.player, e.status, e.amount);
