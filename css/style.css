@@ -1,0 +1,77 @@
+:root { --bg: #16141f; --panel: #211e30; --ink: #ece8f5; --muted: #9a93b0; --accent: #e8a33d; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.4 system-ui, sans-serif; }
+#app { max-width: 1100px; margin: 0 auto; padding: 12px; }
+button { font: inherit; color: inherit; background: var(--panel); border: 1px solid #4a4466; border-radius: 8px; padding: 6px 14px; cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: .45; cursor: default; }
+button.primary { background: #7a4a12; border-color: var(--accent); font-weight: 600; }
+h1, h2 { margin: .4em 0; }
+.muted { color: var(--muted); }
+
+.arena { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; min-height: 290px; padding: 12px; background: linear-gradient(#1d1a2b, #2a2438); border-radius: 12px; }
+.enemies { display: flex; gap: 14px; align-items: flex-end; flex-wrap: wrap; justify-content: flex-end; }
+.unit { width: 170px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px; border: 2px solid transparent; border-radius: 10px; }
+.unit.targetable { border-color: var(--accent); border-style: dashed; cursor: crosshair; }
+.unit.targetable:hover { background: #e8a33d22; }
+.name { font-weight: 600; text-align: center; }
+
+.sprite { width: 76px; height: 76px; background: var(--color, #888); }
+.sprite.hero { --color: #4d7ea8; height: 100px; clip-path: polygon(50% 0, 68% 18%, 60% 36%, 92% 55%, 72% 60%, 78% 100%, 50% 80%, 22% 100%, 28% 60%, 8% 55%, 40% 36%, 32% 18%); }
+.sprite.blob { border-radius: 60% 40% 55% 45% / 55% 50% 50% 45%; }
+.sprite.dome { width: 92px; height: 60px; border-radius: 50% 50% 12% 12% / 90% 90% 12% 12%; }
+.sprite.spike { clip-path: polygon(50% 0, 62% 35%, 100% 20%, 74% 55%, 95% 100%, 50% 75%, 5% 100%, 26% 55%, 0 20%, 38% 35%); }
+.sprite.diamond { clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+.sprite.wing { width: 110px; clip-path: polygon(0 10%, 35% 40%, 50% 20%, 65% 40%, 100% 10%, 85% 70%, 65% 60%, 50% 90%, 35% 60%, 15% 70%); }
+.sprite.tower { height: 104px; clip-path: polygon(10% 0, 30% 0, 30% 14%, 42% 14%, 42% 0, 58% 0, 58% 14%, 70% 14%, 70% 0, 90% 0, 90% 100%, 10% 100%); }
+.sprite.fang { width: 96px; height: 92px; clip-path: polygon(0 0, 50% 22%, 100% 0, 82% 62%, 60% 100%, 50% 62%, 40% 100%, 18% 62%); }
+.sprite.hex { width: 96px; height: 96px; clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%); }
+.sprite.arrow { height: 92px; clip-path: polygon(50% 0, 100% 45%, 68% 45%, 68% 100%, 32% 100%, 32% 45%, 0 45%); }
+.sprite.crown { width: 140px; height: 120px; clip-path: polygon(0 10%, 25% 45%, 50% 0, 75% 45%, 100% 10%, 90% 100%, 10% 100%); }
+
+.intent { text-align: center; min-height: 46px; }
+.intent small { color: var(--muted); display: block; }
+.intent-part { display: inline-block; margin: 0 2px; padding: 1px 7px; border-radius: 6px; font-weight: 700; background: #555; }
+.intent-part.attack { background: #a8323a; }
+.intent-part.block { background: #2f6690; }
+.intent-part.buff { background: #7d5ba6; }
+.intent-part.debuff { background: #4f7a3a; }
+
+.hpbar { position: relative; width: 100%; height: 18px; background: #3b2130; border-radius: 9px; overflow: hidden; text-align: center; font-size: 12px; font-weight: 700; }
+.hpfill { position: absolute; inset: 0 auto 0 0; background: #b83b4b; }
+.hpbar span { position: relative; }
+.block-badge { background: #2f6690; border-radius: 6px; padding: 0 8px; font-weight: 700; }
+.statuses { display: flex; flex-wrap: wrap; gap: 3px; justify-content: center; min-height: 20px; }
+.status { font-size: 12px; padding: 0 6px; border-radius: 5px; background: #443d5e; cursor: help; }
+
+.hint { color: var(--muted); font-size: 13px; min-height: 22px; margin: 6px 2px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.controls { display: flex; align-items: center; gap: 16px; justify-content: space-between; }
+.energy { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; font-size: 22px; font-weight: 800; background: radial-gradient(#f7c462, #a85f0c); color: #1b1206; }
+.piles { display: flex; gap: 14px; color: var(--muted); }
+
+.hand, .card-row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 12px; }
+.card { position: relative; width: 132px; min-height: 182px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 4px; padding: 8px; text-align: center; transition: transform .1s; }
+.card:hover:not(:disabled) { transform: translateY(-6px); }
+.card.selected { border: 2px solid var(--accent); transform: translateY(-10px); }
+.card.attack { background: #3a2029; }
+.card.skill { background: #1f2f3d; }
+.card.power { background: #2f2342; }
+.card.rare .card-name { color: #f7c462; }
+.card.uncommon .card-name { color: #8fd0e8; }
+.cost { position: absolute; top: -6px; left: -6px; width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: #1b1206; font-weight: 800; display: grid; place-items: center; }
+.card-name { font-weight: 700; margin-top: 4px; }
+.card-type { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.card-art { width: 56px; height: 34px; opacity: .8; }
+.card.attack .card-art { background: #c8535f; clip-path: polygon(0 100%, 80% 0, 100% 0, 100% 20%, 15% 100%); }
+.card.skill .card-art { background: #4d8ab5; clip-path: polygon(50% 0, 85% 15%, 75% 75%, 50% 100%, 25% 75%, 15% 15%); }
+.card.power .card-art { background: #9a72c9; clip-path: polygon(50% 0, 64% 36%, 100% 50%, 64% 64%, 50% 100%, 36% 64%, 0 50%, 36% 36%); }
+.card-text { font-size: 13px; }
+.card-footer { margin-top: auto; font-weight: 700; color: var(--accent); }
+
+.banner { position: fixed; inset: 0; background: #000b; display: flex; flex-direction: column; gap: 14px; align-items: center; justify-content: center; font-size: 32px; font-weight: 800; }
+
+@media (max-width: 700px) {
+  .arena { flex-direction: column; align-items: center; }
+  .unit { width: 140px; }
+  .card { width: 108px; min-height: 160px; }
+}
