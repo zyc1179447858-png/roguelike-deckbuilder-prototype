@@ -29,7 +29,7 @@
   card('guarded_blow', 'Guarded Blow', 'attack', 1, 'common', 'Deal 5 damage. Gain 5 Block.', [dmg(5), block(5)]);
   card('low_sweep', 'Low Sweep', 'attack', 1, 'common', 'Deal 7 damage. Apply 1 Sapped.', [dmg(7), foe('sapped', 1)]);
   card('venom_dart', 'Venom Dart', 'attack', 1, 'uncommon', 'Deal 3 damage. Apply 4 Venom.', [dmg(3), foe('venom', 4)]);
-  card('leech_blade', 'Leech Blade', 'attack', 2, 'uncommon', 'Deal 11 damage. Heal 4. Fade.', [dmg(11), heal(4)], fade);
+  card('leech_blade', 'Leech Blade', 'attack', 2, 'uncommon', 'Deal 11 damage. Heal 4. Fade.', [dmg(11), heal(4)], { fade: true, locked: true });
   card('bulwark_slam', 'Bulwark Slam', 'attack', 1, 'uncommon', 'Deal damage equal to your Block.', [{ op: 'blockStrike' }], locked);
   card('storm_call', 'Storm Call', 'attack', 2, 'rare', 'Deal 6 damage to ALL enemies twice.', [dmgAll(6, 2)], locked);
   card('meteor_maul', 'Meteor Maul', 'attack', 3, 'rare', 'Deal 32 damage.', [dmg(32)], locked);
@@ -43,17 +43,17 @@
   card('mend', 'Mend', 'skill', 1, 'uncommon', 'Heal 6. Fade.', [heal(6)], fade);
   card('blood_tithe', 'Blood Tithe', 'skill', 0, 'uncommon', 'Lose 3 HP. Gain 2 Energy. Draw 1 card.', [loseHp(3), energy(2), draw(1)]);
   card('second_spark', 'Second Spark', 'skill', 0, 'uncommon', 'Gain 2 Energy. Fade.', [energy(2)], { fade: true, locked: true });
-  card('rampart', 'Rampart', 'skill', 2, 'rare', 'Gain 8 Block, then double your Block.', [block(8), { op: 'doubleBlock' }], locked);
+  card('rampart', 'Rampart', 'skill', 2, 'rare', 'Gain 8 Block, then double your Block.', [block(8), { op: 'doubleBlock' }]);
 
   // Powers (8)
   card('tempered_might', 'Tempered Might', 'power', 1, 'uncommon', 'Gain 2 Might.', [self('might', 2)]);
   card('steady_poise', 'Steady Poise', 'power', 1, 'uncommon', 'Gain 2 Poise.', [self('poise', 2)]);
   card('stone_rite', 'Stone Rite', 'power', 1, 'uncommon', 'At the end of your turn, gain 3 Block.', [self('stoneskin', 3)]);
-  card('bramble_coat', 'Bramble Coat', 'power', 1, 'uncommon', 'Gain 3 Thorns.', [self('thorns', 3)]);
+  card('bramble_coat', 'Bramble Coat', 'power', 1, 'uncommon', 'Gain 3 Thorns.', [self('thorns', 3)], locked);
   card('miasma', 'Miasma', 'power', 1, 'rare', 'At the start of your turn, apply 2 Venom to ALL enemies.', [self('miasma', 2)]);
   card('keen_mind', 'Keen Mind', 'power', 1, 'rare', 'Draw 1 extra card each turn.', [self('insight', 1)], locked);
   card('kindled_heart', 'Kindled Heart', 'power', 3, 'rare', 'Gain 1 extra Energy each turn.', [self('kindled', 1)], locked);
-  card('growing_wrath', 'Growing Wrath', 'power', 2, 'rare', 'At the start of your turn, gain 1 Might.', [self('wrath', 1)], locked);
+  card('growing_wrath', 'Growing Wrath', 'power', 2, 'rare', 'At the start of your turn, gain 1 Might.', [self('wrath', 1)]);
 
   Game.CARDS = CARDS;
   Game.STARTER_DECK = [

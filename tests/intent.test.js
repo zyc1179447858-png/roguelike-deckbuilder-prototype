@@ -41,18 +41,21 @@ test('random patterns never repeat a move three times in a row', () => {
 });
 
 test('the shown intent is exactly what gets executed', () => {
-  for (const id of Object.keys(Game.ENEMIES)) {
-    const c = fight({ player: toughPlayer, enemies: [id] });
+  const solo = Object.keys(Game.ENEMIES).map((id) => [id]);
+  for (const enemies of [...solo, ...Object.values(Game.ENCOUNTERS).flat()]) {
+    const c = fight({ player: toughPlayer, enemies });
     for (let turn = 0; turn < 8; turn++) {
-      c.player.status = {};
-      const intent = Game.describeIntent(c, c.enemies[0]);
-      const hp = c.player.hp;
-      const venom = () => c.log.filter((l) => l.includes('Venom')).length;
-      const before = venom();
+      c.log.length = 0;
+      const expected = c.enemies.flatMap((enemy) => {
+        const intent = Game.describeIntent(c, enemy);
+        return Array(intent.hits).fill(intent.damage);
+      });
       Game.endTurn(c);
-      // Venom ticks at the start of the next turn, on top of the attack itself.
-      const ticked = c.player.status.venom ? c.player.status.venom + 1 : 0;
-      assert.strictEqual(hp - c.player.hp - ticked, intent.damage * intent.hits, `${id} turn ${turn} (${before})`);
+      const dealt = c.log
+        .map((line) => line.match(/ hits You for (\d+)/))
+        .filter(Boolean)
+        .map((match) => Number(match[1]));
+      assert.deepStrictEqual(dealt, expected, `${enemies} turn ${turn}`);
     }
   }
 });

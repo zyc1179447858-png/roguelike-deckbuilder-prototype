@@ -152,8 +152,9 @@
       ['bone_archer', 'cave_rat'],
       ['ember_wisp', 'ember_wisp'],
       ['stone_sentry'],
-      ['mire_shaman', 'moss_slug'],
-      ['mire_shaman', 'thorn_imp'],
+      // The shaman acts last so its Exposed cannot change an ally's already displayed damage.
+      ['moss_slug', 'mire_shaman'],
+      ['thorn_imp', 'mire_shaman'],
     ],
     elite: [['iron_warden'], ['fang_stalker'], ['grave_colossus']],
     boss: [['cinder_regent']],

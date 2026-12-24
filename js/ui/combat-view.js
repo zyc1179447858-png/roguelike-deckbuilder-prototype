@@ -75,6 +75,7 @@
         {
           class: `unit enemy${selected ? ' targetable' : ''}`,
           'data-enemy': i,
+          title: def.pattern,
           onclick: selected ? () => actions.play(selected.uid, i) : null,
         },
         intentEl(combat, enemy),

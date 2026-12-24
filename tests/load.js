@@ -4,7 +4,12 @@
   '../js/core/rng.js',
   '../js/data/cards.js',
   '../js/data/enemies.js',
+  '../js/data/relics.js',
+  '../js/data/events.js',
   '../js/core/combat.js',
+  '../js/core/map.js',
+  '../js/core/run.js',
+  '../js/core/meta.js',
 ].forEach((file) => require(file));
 
 module.exports = globalThis.Game;
