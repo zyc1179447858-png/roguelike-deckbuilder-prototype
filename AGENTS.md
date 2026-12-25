@@ -53,3 +53,17 @@ the data and that test together.
 - One-shot attack bonuses (Fuel Spray, Ring of the Dark Tide) add to the first hit only.
 - The pack's own open items stay open: boss HP 250-300 against one floor of 8-10 fights (存疑 #5) and
   potions (存疑 #6, not implemented). Do not retune those numbers without the pack.
+
+## Negotiation roguelike (`negotiation/`)
+
+A second, self-contained prototype on branch `negotiation-roguelike`: a roguelike with no combat,
+where every battle is a business negotiation. It does not touch the deckbuilder above.
+
+- Its own namespace (`globalThis.Negotiation`), its own `index.html`, `css/`, `js/`, `tests/` and
+  `tools/sim.js`. Classic scripts, no build step, DOM-free `js/core` and `js/data`, `node --test`.
+- `node --test` from `negotiation/` runs its suites; `node tools/sim.js 200` reports the heuristic
+  bot's win rate over 200 full runs.
+- `js/core/bot.js` is headless only, so it is in `tests/load.js` but not in `index.html`.
+- `negotiation/README.md` carries the rules, the rulings made where the brief was silent, and the
+  balance numbers. `negotiation/tests/content.test.js` mirrors those numbers, so a balance change
+  edits the data and that test together.
